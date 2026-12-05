@@ -1,0 +1,116 @@
+# WORKLOG — Laravel Rust で何か作るケース
+
+## 現在地（要約）
+
+- 2026-12-05 開始。**作るもの: 読書・視聴ログ**。習作なので、コマンドはユーザーが打ち、Claude は一歩ずつ説明する進め方
+- 方針: 一歩ごとにこのファイルへ経過と判断理由を残す（セッションが消えても再開できるように。ブログの素材にもする）
+- 環境: Rust 1.100.1（rustup、rustfmt / clippy / rust-analyzer 入り）、Node v24.18.0（mise）、Laravel CLI 0.5.1（`~/.laravel/bin`）。fish からは全部使える
+- 解決: Claude Code の bash からも cargo / rustc / rustup / laravel が使える（`~/.local/bin` にシンボリックリンクを置いた。案 A）
+- 雛形: `reading-log/` にできた（laravel-rust 0.2）。git はまだ無い
+- git: ケースのフォルダで init 済み（main）。まだコミットしていない
+- 次の一手: ユーザーが `git add .` → `git commit -m "..."` で、雛形のままの状態を最初のコミットにする → SQLite に切り替えるDB は SQLite にする（Cargo.toml の features を `database-sqlite` に替え、.env に `DB_CONNECTION=sqlite` と `DATABASE_URL=sqlite://storage/app/database.sqlite?mode=rwc`）
+- 決めること: アプリ名（`reading-log` を提案中）。置き場所はこのフォルダの中。git の init はまだ（`laravel new` が自分で init するか見てから決める）
+- 後回しにしたこと: dev container（アプリが動いたあとの別テーマ）、本番の DB をどうするか（公開するときに改めて考える）
+- 後片付けのメモ（アンインストール時に手で消すもの）: ~/.config/fish/config.fish の `fish_add_path -g $HOME/.cargo/bin`、~/.local/bin の cargo / rustc / rustup / laravel のシンボリックリンク4つ
+
+## 経緯
+
+### 2026-12-05
+
+- HQ からケースを受け取る（brief-hq-2026-12-05.md）。Laravel Rust の情報は未検証。使う前に公式ドキュメント（https://laravel.com/rust/docs）で確かめる
+- em105 の現状を確認:
+  - Rust: 1.98.1（rustup 管理、`~/.cargo/bin`）。シェルの PATH に入っておらず `rustc` がそのままでは見つからない。必要とされる 1.99 以上には足りない → `rustup update` が必要
+  - Node.js: v24.18.0 / npm 11.16.0
+  - Git: 2.53.0
+  - DB: sqlite3 あり。PostgreSQL / MySQL のクライアントは無し
+  - `laravel` コマンド（インストーラ）: 無し
+  - ディスク空き: 1.3T
+- 作るものの案をユーザーに提示: (1) 読書・視聴ログ（CRUD 一周、おすすめ）(2) 小さな家計簿（集計・グラフ）(3) 短縮 URL＋クリック数カウンター。返事待ち
+- ユーザーの質問「Rust は asdf / mise で入れるべき？」→ rustup のままを推奨（Rust の標準。mise の Rust 対応も内部で rustup を使う）。プロジェクトごとの固定は `rust-toolchain.toml` で行う方針
+- Rust を整備（ユーザーの了承済み）:
+  - `rustup update` → rustc / cargo 1.100.1、rustup 1.29.3
+  - fish の PATH: `fish_add_path`（universal）は、`~/.config/fish/config.fish` の `fish_add_path -g ~/.local/bin`（global）に隠れて効かなかった。config.fish に `fish_add_path -g $HOME/.cargo/bin` を追記して解決。新しい fish で `rustc` が見つかることを確認
+  - 注意: Claude Code の Bash ツールは bash なので、`~/.cargo/bin` を PATH に足して使う（`export PATH=$HOME/.cargo/bin:$PATH`）
+  - toolchain は minimal 構成だったので、ユーザーの了承を得て rustfmt 1.11.0 / clippy 0.1.100 / rust-analyzer 1.100.1 を追加。fish から動くことを確認
+- 作るものは **読書・視聴ログ** に決定。進め方の希望: 一気に作らない。コマンドはユーザーが実行（面倒になったら任せることもある）
+- 公式ドキュメント（0.x）で talk の情報を確認。読んだページ: installation / database / development / structure / console（https://laravel.com/rust/docs/0.x/*.md）
+  - 要件・インストーラ・`laravel new ... --rust`・`laravel migrate`・`laravel dev` は talk の情報どおり
+  - インストーラは `~/.laravel/bin` に入り、シェルの設定ファイル（~/.bashrc など）に PATH を足す。fish については記載なし → config.fish に手で足す必要がありそう
+  - SQLite にするには、Cargo.toml の `laravel-rust` の features で `database-postgres` を `database-sqlite` に替え、.env に **`DB_CONNECTION=sqlite`** と `DATABASE_URL=sqlite://storage/app/database.sqlite?mode=rwc` を書く（talk の情報には DB_CONNECTION が抜けていた）
+  - `make:model` のようなコード生成コマンドは、読んだページには載っていなかった（models / migrations ページは未確認）
+- ステップ 1 として、インストーラのコマンドをユーザーに提示した（まだ実行していない）
+- ユーザーの質問「最近は .devcontainer で仮想環境の中で開発するのが流行りでは？」
+  - em105 には Docker 29.1.3 がある。VS Code と devcontainer CLI は無い
+  - 回答: 流行っているし、利点もある（環境をそろえられる、ホストが汚れない、AI に任せるときの隔離）。ただ今回はおすすめしない。理由は、覚えることが二重になる（どこで詰まったかわかりにくい）、Rust のビルドキャッシュとコンテナの相性、VS Code 前提の仕組み、一人の習作ではチームでそろえる利点が効かない、ホストの準備がほぼ終わっている、の5つ
+  - **決定: dev container は後回し**。アプリが動いたあと「読書ログを dev container 化する」を別のテーマにする案
+- ユーザーからの追加の希望: いつセッションが消えてもいいように、経過を逐一ファイルに残す。ブログにするかもしれない
+- ユーザーが `curl -fsSL https://laravel.com/install.sh | cat` でインストーラの中身を確認（64KB）。Claude が要点を拾い読みした:
+  - laravel-cli v0.5.1。cargo-dist（Rust 製ツールの配布によく使われる仕組み）が生成した、よくある形のインストーラ
+  - GitHub の laravel/cli-releases からバイナリを落とし、**sha256 のチェックサムを検証**する。sudo は使わない
+  - 入れる場所は `~/.laravel/bin`。記録（receipt）は `~/.config/laravel-cli/` に置く
+  - PATH は ~/.profile・~/.bashrc・~/.zshrc などに追記する。**fish にも対応**していて、`~/.config/fish/conf.d/laravel-cli.env.fish` を作り、そこから `set -x PATH ~/.laravel/bin $PATH` を読み込む。前に「fish は手で足す必要がありそう」と書いたのは誤りだった（ドキュメントに書いていないだけだった）
+  - PATH を書き換えてほしくないときは `LARAVEL_CLI_NO_MODIFY_PATH=1` を付ける
+  - 判断: 中身に怪しいところは無いので、そのまま `| sh` で実行してよい
+- ユーザーが `curl -fsSL https://laravel.com/install.sh | sh` を実行 → `Installed Laravel CLI 0.5.1 to ~/.laravel/bin` と表示された
+  - 表示された「`source ~/.config/laravel-cli/env.sh` を実行して」は sh/bash 向けの案内。fish では新しいシェルを開けばよい
+  - Claude が確認: `~/.config/fish/conf.d/laravel-cli.env.fish`（中身は `source "$HOME/.config/laravel-cli/env.fish"` の1行）ができていて、新しい fish で `which laravel` が `~/.laravel/bin/laravel` を指す
+- つまずき: ユーザーが Claude Code の `!` で `laravel --version` を打つと `command not found` になった
+  - 原因: `!` のコマンドは Claude Code 内部の bash で動き、その PATH はセッション開始時のまま。インストーラが ~/.bashrc と ~/.profile に足した行（`. "$HOME/.config/laravel-cli/env.sh"`）が反映されていない。新しく起動した bash（`bash -lc` / `bash -ic`）では見つかることを確認
+  - さらに、この bash には `~/.cargo/bin` も入っていない（rustup が bash の設定ファイルを触っていない）ので、`laravel new` のビルドが失敗するはず
+  - 判断: コマンドはユーザーの fish のターミナルで打ち、結果を貼ってもらう。実際の開発環境と同じになるし、ブログにもそのまま書ける。`laravel dev` は動かしっぱなしにするので、どのみち別のターミナルが要る
+- fish で確認: `laravel --version` → `Laravel CLI 0.5.1`、`which -a laravel` → `~/.laravel/bin/laravel` だけ（Herd や Composer 版とぶつかっていない）。**ステップ 1 完了**
+- ステップ 2 の準備: DB の指定や git の初期化のオプションがあるかを見るため、先に `laravel new --help` を見てもらう。アプリ名は `reading-log`（仮）、置き場所はこのフォルダの中の `reading-log/` を提案
+- ユーザーの希望「AI の bash からも laravel を使えないと不便。bash の設定も作ってほしい。ただ消すときの管理が複雑になりそう」
+  - 調べたところ、laravel の分はインストーラが ~/.bashrc と ~/.profile に追記済みで、自前で作る必要はなかった
+  - 足りないのは cargo の方。rustup 公式の `~/.cargo/env` を読み込む `. "$HOME/.cargo/env"` を ~/.bashrc と ~/.profile の末尾に追記した（自前の設定ではないので、`rustup self uninstall` のときに一緒に片付く）
+  - 新しく起動した bash（`bash -lc` / `bash -ic`）で cargo と laravel の両方が見つかることを確認
+  - Claude Code の bash はセッション開始時の環境をそのまま使うので、反映には Claude Code の再起動が要る
+- ユーザーが Claude Code を再起動しに行く（bash の設定を反映させるため）。ここでいったん区切り
+- 1回目の再起動後、Claude Code の bash からはまだ cargo も laravel も見えなかった。原因を調べた:
+  - Claude Code は wezterm-mux-server から直接起動されていて、間にシェルを挟まない。環境変数は mux サーバーが起動した時点のものを受け継ぐ（追記より前の古い PATH）
+  - そのうえで Claude Code は ~/.bashrc を**非対話モード**で読み込んでいるようだった。~/.bashrc の冒頭には「対話モードでなければここで終わり（`case $- in *i*) ;; *) return;; esac`）」というガードがあり、末尾に足した行まで届いていなかった。`env -i ... bash -c 'source ~/.bashrc'` で再現を確認
+  - 対処: ~/.bashrc の PATH 用の2行（laravel-cli の env.sh と ~/.cargo/env）を、末尾からガードの手前に移した。バックアップは scratchpad の bashrc.bak。非対話でも対話でも cargo と laravel が見つかることを確認
+  - 移しただけで行の中身は同じなので、アンインストーラが行を探して消す仕組みはそのまま効くはず
+  - ユーザーにもう一度 Claude Code を再起動してもらう
+- /wrap でセッションを区切る。HQ に報告。次のセッションは上の「現在地」の『未確認』から始める
+- HQ が Claude Code を起動し直した（2回目の再起動）。それでも bash から cargo / laravel が見えなかった
+  - 再起動後の shell snapshot（`~/.claude/shell-snapshots/snapshot-bash-*.sh`、Claude Code が起動時に作る bash の環境の写し）は ~/.bashrc を直したあとに作られていた。それでも中の `export PATH=...` に cargo も laravel も入っていない。中身は起動元のプロセス（wezterm-mux-server → claude）の PATH とまったく同じだった
+  - 結論: Claude Code の bash の PATH は、~/.bashrc から作られるのではなく、claude を起動したプロセスの環境変数をそのまま写している。前回の「非対話モードのガードが原因」という見立ては外れだった（ガードの手前に移したこと自体は害がないので、そのまま残す）
+  - 根本の原因: wezterm-mux-server は今日の設定変更より前に起動していて、その PATH が古い。HQ はそこから claude を直接起動している
+  - 対処の案（ユーザーと相談中）: (A) すでに PATH に入っている `~/.local/bin` に cargo / rustc / rustup / laravel のシンボリックリンクを置く (B) HQ が claude を起動するときにログインシェル経由にする（例: `fish -l -c claude`）。HQ 側の仕組みの変更になる (C) Claude Code の設定（~/.claude/settings.json の env）で PATH を固定する
+- ユーザーが案 A を選択。`ln -s ~/.cargo/bin/cargo ~/.cargo/bin/rustc ~/.cargo/bin/rustup ~/.laravel/bin/laravel ~/.local/bin/` を Claude が実行（ユーザーが任せた）
+  - 再起動せずに、このセッションの bash で `cargo 1.100.1` / `rustc 1.100.1` / `rustup 1.29.3` / `Laravel CLI 0.5.1` が通ることを確認
+  - 教訓（ブログ向け）: Claude Code の bash の PATH は ~/.bashrc からではなく、起動元プロセスの環境変数から来る。長く動いているターミナルのサーバー（wezterm-mux-server など）から起動していると、あとから足した PATH が届かない
+- `! laravel --version` が Claude Code の bash でも通ることをユーザーが確認
+- ユーザーが `laravel new --help` を実行。わかったこと:
+  - 言語の選択は `--php` / `--rust` / **`--go`**（Go 版もある）
+  - `--database`・スターターキット（`--react` など）・`--npm` などのオプションは **PHP 版専用**。Rust 版で指定できるのは名前と `--rust` だけ
+  - git を初期化するオプションは無い
+  - 判断: `laravel new reading-log --rust` で作り、SQLite への切り替えはあとで手で行う（Cargo.toml と .env）。最初は PostgreSQL 用にビルドされ、切り替えたあとにもう一度ビルドが走るが、仕方ない
+- ユーザーの質問「最初から PostgreSQL 用に作るのはダメなの？」
+  - em105 の状況: PostgreSQL は未導入（サービスも無い）。Docker は動いている（frigate / homeassistant など家の用途のコンテナ）
+  - 回答: ダメではない。公式の標準なのでむしろ素直な道。SQLite を勧めたのは DB サーバーの準備を省くため
+  - PostgreSQL の利点: ドキュメントどおりに進められ、切り替えもビルドのやり直しも要らない。本番でよく使う DB に慣れられる。手間: DB サーバーの用意（apt か Docker）と、ユーザー・DB の作成
+  - SQLite の利点: サーバー不要、ファイル1つで消せばやり直せる。手間: Cargo.toml と .env の切り替え、ビルドがもう一度走る
+  - おすすめ: Laravel Rust に集中するなら SQLite。PostgreSQL にするなら Docker で（ホストを汚さない）。ユーザーの選択待ち
+- **決定: 開発環境の DB は SQLite**。本番の DB は公開するときに改めて考える
+  - ユーザーの話: 仕事では dev container に PostgreSQL のイメージも入れて一緒に起動することが多いので、そちらに引っ張られた。習作であることを思い出して SQLite に
+  - ブログ向けのメモ: 「仕事のやり方」と「習作のやり方」を分けて考える、という気づき
+- ユーザーが `laravel new reading-log --rust` を実行。雛形のダウンロード 0.8 秒、npm 3.2 秒、Rust のコンパイル 34 秒。思ったより速かった。案内は `cd reading-log` → `laravel migrate` → `laravel dev`
+- 生成物を Claude が確認（読むだけ）:
+  - **git は初期化されない**（`.git` なし）。`.gitignore` は入っていて、target / node_modules / .env などを除外している
+  - Cargo.toml: `laravel-rust = { version = "0.2", features = ["database-postgres", "redis", "sqs"] }`。ドキュメントの例は 0.1 だったが、実際は 0.2。redis と sqs（キュー用）も最初から入っている
+  - .env: `DB_CONNECTION=postgres`、`DATABASE_URL=postgres://postgres@127.0.0.1/laravel`
+  - `.cargo/config.toml` で、ビルドの中間ファイルの置き場所を共通のキャッシュ（`{cargo-cache-home}/build/laravel-rust`）に向けている。2つ目以降のアプリのビルドが速くなる工夫らしい
+  - AI 向けのファイルが最初から入っている: `CLAUDE.md`（中身は `@AGENTS.md` だけ）、`AGENTS.md`（構成・コマンド・書き方の決まり）、`.agents/skills/`（8つのスキル: writing-laravel-rust-apps, database-and-models, validation-and-input, auth-and-authorization, queues-and-workflows, testing-laravel-rust-apps, inertia-frontend, upgrading-laravel-rust）
+  - AGENTS.md の大事な決まり: Laravel PHP や他の Rust フレームワークから API を推測しない。入っている laravel-rust のバージョンに合ったドキュメントを読む。ハンドラーは index / show / create / store / edit / update / destroy の CRUD の形にそろえる
+- **決定: git はケースのフォルダ（`~/work/ai/laravel-rust/`）で init する（案 A）**。WORKLOG とアプリの両方を履歴に残し、ブログのときに「この時点のコードと記録」をたどれるようにするため。公開するときは、そのときにアプリだけを切り出せばよい
+  - git の global 設定: user.name と user.email はある。init.defaultBranch は未設定なので、`git init -b main` でブランチ名を main にする
+  - ケースのフォルダの直下には `WORKLOG.md`、`brief-hq-2026-12-05.md`、`reading-log/` だけ。`reading-log/.gitignore` はサブフォルダの中でも効くので、直下に .gitignore は要らない
+- ユーザーがターミナルで実行:
+  - `cd reading-log/` → `laravel migrate` を先に試した → `couldn't connect to database postgres at 127.0.0.1:5432 ... Connection refused`。PostgreSQL が無いので予想どおりの失敗。DB にもファイルにも何も変わっていない。SQLite に切り替えたあとにやり直す
+  - そのまま `reading-log/` の中で `git init -b main` → `.git` が **reading-log/ の中**にできた（予定ではケースのフォルダ。`cd ~/work/ai/laravel-rust` が抜けていた）
+  - `git add .` → `git status`: 69 ファイル。**.env・target/・node_modules/ は入っていない**ことを確認（.gitignore が効いている）。`.env.example`（値の入っていない見本）は入っていて、これは正しい
+  - まだコミットしていないので、やり直しは簡単
+- ユーザーの反応「あっそうか、なんてこった」。`cd` したまま次のコマンドを打つのはよくあるつまずき。fish のプロンプトがフォルダとブランチ（`~/w/a/l/reading-log (main)>`）を表示していたので、すぐ気づけた
+- やり直し: `cd ..` → `rm -rf reading-log/.git` → `git init -b main`（ケースのフォルダ）→ `git add .` → `git status`。WORKLOG.md・brief・`reading-log/` 以下が入り、.env・target・node_modules は入っていないことを確認
