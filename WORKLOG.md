@@ -10,7 +10,8 @@
 - git: ケースのフォルダで init 済み（main）。最初のコミット `8af78de`（雛形のまま）
 - DB: SQLite に切り替え済み（`reading-log/storage/app/database.sqlite`）。`laravel migrate` 成功。まだコミットしていない
 - 動作確認: `laravel dev` で起動し、VS Code のポート転送（8000 / 5173）経由で手元のブラウザに Welcome ページが出た
-- 次の一手: ユーザーが SQLite の切り替えをコミット → `gh repo create hello-laravel-rust --public --source=. --remote=origin --push` で公開 → Welcome ページの編集（ドキュメントを読みながら）→ 読書・視聴ログの中身を決めるDB は SQLite にする（Cargo.toml の features を `database-sqlite` に替え、.env に `DB_CONNECTION=sqlite` と `DATABASE_URL=sqlite://storage/app/database.sqlite?mode=rwc`）
+- GitHub: https://github.com/mktoho12/hello-laravel-rust （public、main）
+- 次の一手: Welcome ページの編集（ドキュメントを読みながら）→ 読書・視聴ログの中身を決めるDB は SQLite にする（Cargo.toml の features を `database-sqlite` に替え、.env に `DB_CONNECTION=sqlite` と `DATABASE_URL=sqlite://storage/app/database.sqlite?mode=rwc`）
 - 決めること: アプリ名（`reading-log` を提案中）。置き場所はこのフォルダの中。git の init はまだ（`laravel new` が自分で init するか見てから決める）
 - 後回しにしたこと: dev container（アプリが動いたあとの別テーマ）、本番の DB をどうするか（公開するときに改めて考える）
 - 後片付けのメモ（アンインストール時に手で消すもの）: ~/.config/fish/config.fish の `fish_add_path -g $HOME/.cargo/bin`、~/.local/bin の cargo / rustc / rustup / laravel のシンボリックリンク4つ
@@ -206,3 +207,9 @@
     - 要相談4: public か private か、リポジトリ名
     - 未コミット: SQLite の切り替え（Cargo.toml / Cargo.lock）と WORKLOG の追記
 - ユーザーの返事（散歩から戻って）: 1. 家の機器の1行は公開してよい 2. メールアドレスは公開しているのでそのまま 3. 環境や仕組みが見えるのは全然気にしない 4. **public、リポジトリ名は `hello-laravel-rust`**
+- ユーザーが「公開してください」と任せたので、Claude が実行:
+  - コミット `6926ca8`「開発環境の DB を SQLite に切り替え」（Cargo.toml / Cargo.lock / WORKLOG）
+  - `gh repo create hello-laravel-rust --public --source=. --remote=origin --push` → https://github.com/mktoho12/hello-laravel-rust に公開。main が origin/main を追跡する設定になった
+- ユーザー「README もいい感じに作っておいて」→ Claude が直下に README.md を作成: 何の習作か、いまの状態（チェックリスト）、フォルダ構成、使っているもの、clone して動かす手順、メモ
+  - clone した人向けの手順を確かめた: `.env.example` は `APP_KEY=` が空で、DB は postgres のまま。`laravel key:generate`（`.env` に鍵を書き込む。`--show` なら表示だけ）があるので、`npm install` → `cp .env.example .env` → `laravel key:generate` → .env の DB を SQLite に書き換え → `laravel migrate` → `laravel dev` の順にした
+  - 気づき: Cargo.toml は SQLite だけにしたのに、`.env.example` は PostgreSQL のまま。clone した人が書き換え忘れるとつまずくので、`.env.example` も SQLite に合わせるか、あとでユーザーに相談する
