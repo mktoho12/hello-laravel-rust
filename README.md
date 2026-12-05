@@ -57,12 +57,7 @@ cp .env.example .env
 laravel key:generate
 ```
 
-`.env` の DB の設定を、SQLite 用に書き換えます（`.env.example` は PostgreSQL のままです）。
-
-```ini
-DB_CONNECTION=sqlite
-DATABASE_URL=sqlite://storage/app/database.sqlite?mode=rwc
-```
+`.env.example` は SQLite 用にしてあるので、DB の設定を書き換える必要はありません。DB のファイル（`storage/app/database.sqlite`）は、最初の `laravel migrate` で自動で作られます。
 
 DB を作って、起動します。
 

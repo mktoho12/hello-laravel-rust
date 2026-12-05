@@ -213,3 +213,4 @@
 - ユーザー「README もいい感じに作っておいて」→ Claude が直下に README.md を作成: 何の習作か、いまの状態（チェックリスト）、フォルダ構成、使っているもの、clone して動かす手順、メモ
   - clone した人向けの手順を確かめた: `.env.example` は `APP_KEY=` が空で、DB は postgres のまま。`laravel key:generate`（`.env` に鍵を書き込む。`--show` なら表示だけ）があるので、`npm install` → `cp .env.example .env` → `laravel key:generate` → .env の DB を SQLite に書き換え → `laravel migrate` → `laravel dev` の順にした
   - 気づき: Cargo.toml は SQLite だけにしたのに、`.env.example` は PostgreSQL のまま。clone した人が書き換え忘れるとつまずくので、`.env.example` も SQLite に合わせるか、あとでユーザーに相談する
+- ユーザー「直しておいて」→ `reading-log/.env.example` の DB を SQLite に合わせた（`DB_CONNECTION=sqlite`、`DATABASE_URL=sqlite://storage/app/database.sqlite?mode=rwc`）。README から「.env を書き換える」手順を消し、「最初の migrate で DB ファイルが自動で作られる」に変えた
