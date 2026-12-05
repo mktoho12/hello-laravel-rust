@@ -7,8 +7,10 @@
 - 環境: Rust 1.100.1（rustup、rustfmt / clippy / rust-analyzer 入り）、Node v24.18.0（mise）、Laravel CLI 0.5.1（`~/.laravel/bin`）。fish からは全部使える
 - 解決: Claude Code の bash からも cargo / rustc / rustup / laravel が使える（`~/.local/bin` にシンボリックリンクを置いた。案 A）
 - 雛形: `reading-log/` にできた（laravel-rust 0.2）。git はまだ無い
-- git: ケースのフォルダで init 済み（main）。まだコミットしていない
-- 次の一手: ユーザーが `git add .` → `git commit -m "..."` で、雛形のままの状態を最初のコミットにする → SQLite に切り替えるDB は SQLite にする（Cargo.toml の features を `database-sqlite` に替え、.env に `DB_CONNECTION=sqlite` と `DATABASE_URL=sqlite://storage/app/database.sqlite?mode=rwc`）
+- git: ケースのフォルダで init 済み（main）。最初のコミット `8af78de`（雛形のまま）
+- DB: SQLite に切り替え済み（`reading-log/storage/app/database.sqlite`）。`laravel migrate` 成功。まだコミットしていない
+- 動作確認: `laravel dev` で起動し、VS Code のポート転送（8000 / 5173）経由で手元のブラウザに Welcome ページが出た
+- 次の一手: ユーザーが SQLite の切り替えをコミット → `gh repo create hello-laravel-rust --public --source=. --remote=origin --push` で公開 → Welcome ページの編集（ドキュメントを読みながら）→ 読書・視聴ログの中身を決めるDB は SQLite にする（Cargo.toml の features を `database-sqlite` に替え、.env に `DB_CONNECTION=sqlite` と `DATABASE_URL=sqlite://storage/app/database.sqlite?mode=rwc`）
 - 決めること: アプリ名（`reading-log` を提案中）。置き場所はこのフォルダの中。git の init はまだ（`laravel new` が自分で init するか見てから決める）
 - 後回しにしたこと: dev container（アプリが動いたあとの別テーマ）、本番の DB をどうするか（公開するときに改めて考える）
 - 後片付けのメモ（アンインストール時に手で消すもの）: ~/.config/fish/config.fish の `fish_add_path -g $HOME/.cargo/bin`、~/.local/bin の cargo / rustc / rustup / laravel のシンボリックリンク4つ
@@ -114,3 +116,93 @@
   - まだコミットしていないので、やり直しは簡単
 - ユーザーの反応「あっそうか、なんてこった」。`cd` したまま次のコマンドを打つのはよくあるつまずき。fish のプロンプトがフォルダとブランチ（`~/w/a/l/reading-log (main)>`）を表示していたので、すぐ気づけた
 - やり直し: `cd ..` → `rm -rf reading-log/.git` → `git init -b main`（ケースのフォルダ）→ `git add .` → `git status`。WORKLOG.md・brief・`reading-log/` 以下が入り、.env・target・node_modules は入っていないことを確認
+- ユーザーが最初のコミット `8af78de`「laravel new reading-log --rust で雛形を作成（何も変更してない時点）」（70 ファイル）
+  - 小ネタ: `git ci` と打って通らなかった。ほかのマシンでは `ci` を commit の別名にしているらしい。em105 には無い（`git config --global alias.ci commit` で作れる）
+- SQLite への切り替え方を、入っている laravel-rust 0.2.0 に付いてくるドキュメントで確認（AGENTS.md の決まりどおり）
+  - ドキュメントの場所は `.agents/skills/writing-laravel-rust-apps/scripts/docs-path.sh` で調べられる → `~/.cargo/registry/src/index.crates.io-*/laravel-rust-0.2.0/docs/`（database.md など 60 ほどの .md）
+  - 手順は公式サイトと同じ: Cargo.toml の `database-postgres` を `database-sqlite` に替え、.env に `DB_CONNECTION=sqlite` と `DATABASE_URL=sqlite://storage/app/database.sqlite?mode=rwc`。パスはアプリのフォルダからの相対。`mode=rwc` で初回に DB ファイルが作られる（親フォルダ `storage/app/` は最初からある）
+  - `storage/app/.gitignore` は中身を全部除外する設定なので、database.sqlite は git に入らない
+  - 気になる点: `src/config/database.rs` は "postgres" という名前の接続を固定の URL で登録している。フレームワークのソース（laravel-rust-core の `Database::apply_env`）を読むと、DB_CONNECTION=sqlite にすると DATABASE_URL から "sqlite" という接続が別に足され、既定はそちらになる。"postgres" の登録は残るが、使われなければ問題ないはず（追記: DatabaseManager のコメントに「接続の URL は最初に使われるまで解析しない」とあり、裏付けが取れた）。あとで掃除してもよい
+- ユーザーは VS Code で em105 にリモート接続して編集する。git は別のターミナルからコマンドで操作する
+  - 開くフォルダは `reading-log/` がおすすめ（rust-analyzer が直下の Cargo.toml を見つける。tsconfig / vite の設定も直下にある。WORKLOG などが混ざらない）
+  - `.git` は親フォルダにあるので、VS Code が「親フォルダのリポジトリを開く？」と聞いてくることがある。開けば変更行の印が出て便利
+  - 拡張機能は rust-analyzer があれば、まずは十分
+- ユーザーの質問: `DATABASE_URL=sqlite://storage/app/database.sqlite?mode=rwc` の読み方。相対パスの基準は .env？ コマンドを実行した場所？ `mode=rwc` とは？
+  - フレームワークのソースで確認（laravel-rust-database 0.2.0 の `db/backend.rs` の SQLite の `options()`）: パスが絶対パスか `:memory:` でなければ `base_path.join(path)` する。**基準はアプリのルートフォルダ（`reading-log/`）**。.env の場所でも、コマンドを実行した場所でもない（.env もルートにあるので、結果的には .env と同じ場所が基準に見える）
+    - 素の SQLx（Rust の DB ライブラリ）だと、相対パスは実行した場所が基準になる。Laravel Rust がそこを補正している。どこから `laravel migrate` しても同じファイルを指すので安心
+  - URL の分解: `sqlite:` がスキーム（どの DB の種類か。Laravel はここでドライバーを選ぶ）。`//` のあとにホスト名は来ず、`storage/app/database.sqlite` がそのままファイルのパスになる。絶対パスなら `sqlite:///home/...` と / が3つになる
+  - `?mode=rwc`: `?` 以降はクエリ文字列（`キー=値` を `&` でつなぐ）。`mode` は SQLx の開き方の指定で、`ro`（読むだけ）/ `rw`（読み書き。ファイルが無ければエラー）/ `rwc`（読み書き＋無ければ作る）/ `memory`（メモリ上だけ）。r = read、w = write、c = create
+- ユーザーが VS Code で Cargo.toml と .env を編集 → `laravel migrate` → 3つのマイグレーション（users / cache / jobs）が成功（`◆ 3 migrations ran.`）
+  - Claude が確認: `storage/app/database.sqlite`（96KB）ができた。テーブルは users, sessions, cache, cache_locks, jobs, job_batches, job_batch_jobs, failed_jobs, migrations
+  - `git diff`: Cargo.toml の1行と、Cargo.lock の2行（postgres 用の `time` が外れ、SQLite 用の `cc` が入った）。.env は git の外なので差分に出ない
+- ユーザーが `laravel dev` を起動。3つのプロセスが動いた。ユーザーの読み「server が cargo run、queue が cargo run -- queue:work、vite が vp dev」は正解
+  - 仕組み（package.json の scripts）: `laravel dev` → `npm run dev` → **concurrently**（複数のコマンドを並べて動かし、出力に [server] などの名前を付ける。`--kill-others` で1つ落ちたら全部止める）
+  - server と queue は **nodemon**（ファイルを見張って、変わったらコマンドを再起動するツール）経由。src/・migrations・Cargo.toml・.env などが変わると `cargo run` をやり直す → Rust を保存すると自動で再ビルド＆再起動
+  - `Blocking waiting for file lock on package cache`: server と queue が同時に cargo を動かしたので、片方がもう片方を待っただけ。問題なし
+  - queue は `QUEUE_CONNECTION=database` なので、DB の jobs テーブルを使う（`Processing jobs from database:default`）。今は SQLite
+  - vite は **Vite+**（`vp`）v1.8.0 で、5173 番。ブラウザで開くのは 8000 番（アプリ）だが、JS / CSS は 5173 番の Vite から読み込まれる（保存すると画面がすぐ変わる仕組み＝HMR）。手元の PC から見るときは **8000 と 5173 の両方を転送する**必要がある
+  - Inertia SSR（サーバー側で React を先に描いておく仕組み）の開発用エンドポイントも Vite が受け持っている
+- ユーザーの質問「vp は vite のコマンド？」
+  - `vp` は **Vite+**（`vite-plus` 1.8.0、MIT、VoidZero 製。説明は「The Unified Toolchain for the Web」）のコマンド。Vite 本体に、テスト・lint・整形・型チェックなどの道具をまとめて、1つのコマンドで呼べるようにしたもの
+  - `vp toolchain` の結果: vite 8.3.8（バンドラーは rolldown 1.2.19）、vitest 5.1.1（テスト）、oxlint 1.94.0（lint）、oxfmt 0.79.0（整形）、tsdown 0.23.4（ライブラリのビルド）、tsrs（型チェック）。下回りの多くは Rust 製の oxc
+  - package.json では `vite` という名前が `npm:@voidzero-dev/vite-plus-core@8.3.8001` に差し替えられている。プラグインなどは「vite」として読み込むが、中身は Vite+ のコア
+  - npm scripts との対応: `dev` → `vp dev`、`build` → `vp build`、`check` → `vp check`（整形＋lint＋型チェック）、`check:fix` → `vp check --fix`
+  - 小ネタ: `npx --no vp --help` だと npm 自身のヘルプが出てしまう。`./node_modules/.bin/vp --help` か `npm exec vp -- --help` で見る
+- ユーザーの理解の確認「server はサーバー側で動かして返すレスポンス、vite は本番ではビルドした静的ファイルを返すのを開発用にシミュレートしている。server / queue も watch しているので本番のシミュレートと言える？」
+  - 大筋は正解。補足（0.2 の deployment.md で確認）:
+    - 本番では `cargo build --release` で**1つの実行ファイル**になり（マイグレーションも中に入る）、`npm run build` の結果が `public/build/` に置かれる。**静的ファイルも Rust のサーバーが配る**（実行ファイルの隣に public/・resources/views/・storage/ を置く）。queue は同じ実行ファイルで `./reading-log queue:work`
+    - server / queue は「本番と同じプログラムを、保存のたびに作り直して再起動する」形。中身は本番と同じで、違うのはデバッグ用ビルドか release ビルドかと、自動再起動の有無。シミュレートというより「本番そのもの＋自動再起動」
+    - vite は本番とやり方が違う。開発中はまとめてビルドせず、ブラウザが要求したファイルをその場で変換して返す。保存すると、ページを再読み込みせずにその部分だけ差し替える（HMR）。本番ではビルドして1つにまとめたファイルを置くだけ。「結果は同じになるが、やり方は別」
+    - 画面の流れ（Inertia）: ブラウザ → 8000 番の Rust サーバーが HTML の外枠とページのデータ（JSON）を返す → React がそれを描く。React のコードは開発中は 5173 番の Vite から来る
+- ユーザーの質問「本番で静的ファイルだけを CloudFront などのエッジに分けられる？」
+  - 調べたこと: 0.2 のドキュメントに、JS / CSS の配信元を別ドメインにする設定は載っていない（`AWS_URL` で CDN のドメインを指定できるのは、アップロードしたファイル（ストレージ）の公開 URL だけ）。`<script>` タグを作る `laravel-vite-rust` 0.1.1 の `asset()` は `/build/xxx.js` のように**ドメインなしのパス**を固定で出す。設定できるのは build_dir（フォルダ名）だけ。PHP 版 Laravel の `ASSET_URL` に当たるものは、今のところ無い
+  - 答え: できる。ただし「別ドメインに分ける」形ではなく、**CloudFront をサイト全体の前に置いて、パスで振り分ける**形になる。`/build/*` は S3（`npm run build` の結果を置く）か、Rust サーバーの応答をそのままキャッシュ。それ以外は Rust サーバーに流す。同じドメインなので、ドメインなしのパスでもそのまま動く。この構成はむしろよく使われる
+  - `public/build/` のファイル名にはハッシュ（中身の指紋）が付くので、長期キャッシュ（immutable）にしてよい。HTML は毎回サーバーに取りに行く
+  - 別ドメイン（例: assets.example.com）に分けたい場合は、今の 0.2 だとビューのテンプレート（`resources/views/app.html` の `{{ vite(...) }}` の部分）を自分で書き換えるなどの工夫が要りそう。ベータなので、今後設定が増えるかもしれない
+  - 公開を考えるときの材料としてメモ。今はまだ何もしない
+- ユーザーが VS Code のポート転送で `http://localhost:8000` を開き、**Welcome ページが表示された**（スクリーンショットあり: 白地に赤い点の山並み。下に Laravel のロゴと Documentation のリンクだけ）
+  - ユーザーの感想「何か文字を書いてくれてもよくない？ なんなのこの芸術的なページは」
+  - 仕組み: `resources/js/pages/Welcome.tsx`（77 行）が `<canvas>` に **WebGPU**（ブラウザから GPU を使う新しい仕組み）で地形を描いている。描画は `resources/js/welcome/terrain.ts` と、GPU で動くプログラム（シェーダー）の `terrain.wgsl`。横 560 × 縦 320 の点を、2.4 秒の演出で浮かび上がらせる。WebGPU が使えないブラウザでは空の画像（sky.webp）を代わりに出す
+  - 文字が少ないのは仕様。Laravel のロゴにマウスを乗せると `Laravel for Rust v0.2.0` と出る（title 属性）
+  - どうせ読書ログの画面に置き換えるので、気にしなくてよい
+- Welcome ページについて、ユーザー「WebGPU で描いているだけのページなら、それを文字でも説明してくれたらよくない？」→ 初めての編集の題材として、Welcome.tsx に `<h1>` で `Laravel for Rust v{laravelVersion} が動いています` を足す案を出した（HMR の体験も兼ねる。やるかどうかは任意）
+- ユーザーの質問「Windows でも見たい。今は localhost とポート転送先でしか見られないよね」
+  - そのとおり。サーバーは `127.0.0.1:8000`、Vite は `localhost:5173` で待ち受けていて、em105 の外からは見えない
+  - 調べたこと: サーバーの待ち受けアドレスは .env の `SERVER_HOST`（既定 127.0.0.1。0.0.0.0 で全部のネットワークから受ける）と `SERVER_PORT`（既定 8000）で変えられる（laravel-rust-core 0.2.0 の `config/server.rs`）。Vite は `vite.config.ts` の `server.host: 'localhost'`
+  - 案 A（おすすめ）: Windows でも VS Code の Remote-SSH か `ssh -L 8000:localhost:8000 -L 5173:localhost:5173 em105` でポートを転送する。設定の変更は要らない。em105 を家のネットワークに公開しなくて済む
+  - 案 B: em105 を家の LAN に公開する。.env に `SERVER_HOST=0.0.0.0`、vite.config.ts の `server.host` を `0.0.0.0` にして、さらに HMR とアセットの URL が em105 の名前（IP）を指すように設定が要る（そうしないと、Windows のブラウザが自分の localhost:5173 を探しに行って JS が読めない）。開発モード（APP_DEBUG=true でエラーの詳細が出る）のまま LAN に出ることになる
+- ユーザーの質問「Web サイトがクライアントの GPU を使えるの？」→ 使える。WebGL（2011年ごろ〜）の時代から使っている。WebGPU は後継で、Vulkan / Metal / Direct3D 12 の時代に合わせた設計。描画だけでなく計算（コンピュートシェーダー）もできるので、ブラウザ内で AI を動かす用途もある。安全面は、ブラウザが間に入ってシェーダーを検査し、割り当てたメモリの範囲しか触らせない。気にされているのは GPU 情報によるフィンガープリンティングで、ブラウザは情報をぼかしている。Mac の Chrome では WebGPU で描けていた。使えない環境では sky.webp の画像に切り替わる
+- ユーザーの追加の質問「計算だけでなく、ゲームのような画面描画そのものを GPU がやっているということ？」→ そのとおり。terrain.ts / terrain.wgsl を読んで流れを説明:
+  - JS は `frameLoop` で毎フレーム（だいたい 60fps）、時刻・画面サイズなどの数値を GPU に渡して描画を頼むだけ
+  - 頂点シェーダー `vs_main`: 点 560×320＝約18万個。1点は三角形2枚の小さな四角（頂点6個、instances で描く）なので、1フレームで約107万頂点の位置を計算している。地形はノイズ（`noise` / `ridges`）で作り、時刻で流している。カメラの角度（PITCH）で傾けて遠近をつける
+  - フラグメントシェーダー `fs_main`: ピクセルの色と透明度を決める。描いた絵はブラウザの合成処理（これも GPU）で、ページのほかの部分と重ねて画面に出る
+  - ゲームとの違いは、描く場所がウィンドウ全体ではなくページ内の `<canvas>` というだけ
+  - `prefers-reduced-motion`（OS の「動きを減らす」設定）を見て、そのときは止まった絵にする配慮もある
+- ユーザーの感想（ブログの軸になりそう）: Welcome ページは「開発者を相手にしていない、自分たちの作ったものを自慢したいだけ、使う人の方を向いていない」という印象。この画面を見るのは、がんばって環境構築をやっと終えた開発者。昔のフレームワーク（特に Rails）は「このファイルを編集してみよう」など次のアクションを書いてくれていた。申し訳程度の Documentation リンクだけではなく、文字で書いてほしい。「世界全体がドーパミンファーストに向かっている気がして恐ろしい」
+  - Claude の補足: 案内は消えたのではなく、場所が移っている。人間向けは `laravel new` の最後のターミナル表示（cd → migrate → dev）だけ。一番ていねいなのは AGENTS.md と `.agents/skills/` で、読み手は AI エージェント。「次の一歩」の説明は AI に向けて書き、人間には見て驚く絵を出す、という構造になっている。一方で prefers-reduced-motion への配慮はある
+  - 提案: 最初の編集で Welcome ページを「自分が欲しかった Welcome ページ」に書き換える（動いているもの・次に触るファイル・次のコマンドを文字で書く）。Rust からデータを渡して React で描く流れの最初の体験にもなる。ユーザーの返事待ち
+- ユーザー「ビューはいじってみたい。でもせっかく Documentation のリンクがあるのだから、クリックして読んでみよう」
+  - ドキュメントは手元にも入っている（`~/.cargo/registry/src/index.crates.io-*/laravel-rust-0.2.0/docs/`、目次は `documentation.md`）。章立ては Getting Started / Architecture Concepts / The Basics / Frontend / Digging Deeper / Database / Models / Security / Communication / Utilities / Testing
+  - **「次に何を読むか」は installation.md の最後の「Next steps」にあった**: まず Development → Configuration → Directory structure → Request lifecycle、そのあと Routing → Validation → Database → Models → Inertia。Rails の初期画面にあった「次の一歩」は、Welcome ページではなくドキュメントの Installation の最後に置かれている（Welcome ページから直接リンクしてくれれば印象が違ったかも）
+  - ビューをいじる目的に合わせた近道: Directory Structure → Inertia の「Rendering pages」。Welcome ページの流れ（web.rs → handlers/welcome.rs → pages/Welcome.tsx）を開きながら読む
+- ユーザーの理解の確認「terrain.wgsl が 3D の計算をして毎フレームのピクセルを作り、JS はその出力を canvas に描画しているだけ？」→ ほぼ正解。1点だけ訂正: **JS はピクセルに一度も触らない**
+  - `import shader from './terrain.wgsl'` は、vite.config.ts の `wgslVitePlugin()` が .wgsl の中身を文字列として読み込めるようにしている。この時点ではただの文章
+  - `terrain.compile(output)` でブラウザが検査して GPU 用にコンパイル（最初の1回）
+  - 毎フレーム、JS は数値を渡して `frame.pass(output, terrain)` で「描いて」と指示するだけ。GPU が canvas に結びついたテクスチャへ直接書き込み、ブラウザがそれをページと重ねて表示する。ピクセルは GPU の中で完結し、CPU には戻らない
+  - たとえ: JS は監督、GPU は画家。監督は絵を手に取らない
+  - canvas には2種類ある: 2D（`getContext('2d')`、JS が命令して描く）と WebGL / WebGPU（canvas は GPU の描き先の場所を貸すだけ）
+- ユーザー「これを使えば Web サイトでもゲームみたいな UI が作れそう」→ 作れるし、すでに使われている（Figma のキャンバス、Google Earth の Web 版、Unity / Godot の Web 書き出し、Three.js / Babylon.js）。ただし UI を全部 canvas で描くと、読み上げ・文字の選択とコピー・ページ内検索・入力・IME が使えなくなるので、ふつうは「ボタンや文字は HTML、重い絵だけ GPU の canvas」に分ける
+  - Welcome.tsx の canvas は `aria-hidden`（読み上げ道具に無視させる印）なので、意味のある情報はロゴと Documentation のリンクだけ。「文字を書いてほしい」はアクセシビリティの面から見ても筋が通っている（ブログで使えそう）
+- ユーザーの振り返り: 「このページを見るまで WebGPU を知らなかった。文字があったら、それ以外はただの装飾としか感じなかったかもしれない。結果的にいろいろ知るきっかけになったので、これでよかったのかもしれない。いっときの感情でネガティブなことを考えるのはよくないね」
+  - Claude の返し: 最初の指摘（次の一歩が無い、読み上げではほぼ空）も筋の通った観察で、どちらも本当。説明が無かったから中を覗き、WebGPU・シェーダー・GPU の描画までたどり着いた
+  - **ブログの筋書き候補**: 不満を感じた → 中を覗いた → 知らなかった世界があった → 見方が変わった。最初の違和感も消さずに残す
+  - Welcome ページを書き換えるときは、山並みを残して文字を足す（両方の良さを取る）という手もある
+- ユーザー「犬の散歩に行く。ここまでを GitHub に公開したい。個人情報は入っていないから大丈夫だよね」
+  - Claude が push 前に点検（まだ push していない）:
+    - OK: `.env` と `database.sqlite` は git の管理外。gh は mktoho12 でログイン済み
+    - 要相談1: WORKLOG に、em105 で動いている家の用途のコンテナ名が1行ある → 伏せるのを提案
+    - 要相談2: コミットの作者メールアドレスが公開される（GitHub のプロフィールでも公開しているアドレス）。気になるなら noreply アドレスに差し替え可能（コミットは1つだけ）
+    - 要相談3: マシン名、WezTerm から Claude Code を起動していること、HQ / talk の仕組みが WORKLOG と brief に出てくる。危険ではないが、ぼかすこともできる
+    - 要相談4: public か private か、リポジトリ名
+    - 未コミット: SQLite の切り替え（Cargo.toml / Cargo.lock）と WORKLOG の追記
+- ユーザーの返事（散歩から戻って）: 1. 家の機器の1行は公開してよい 2. メールアドレスは公開しているのでそのまま 3. 環境や仕組みが見えるのは全然気にしない 4. **public、リポジトリ名は `hello-laravel-rust`**
